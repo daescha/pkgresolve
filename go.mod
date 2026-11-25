@@ -1,4 +1,4 @@
-module github.com/OWNER/debresolve
+module github.com/OWNER/pkgresolve
 
 go 1.26.0
 

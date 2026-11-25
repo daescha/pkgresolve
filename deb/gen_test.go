@@ -1,6 +1,6 @@
 //go:build gen
 
-package debresolve
+package deb
 
 import (
 	"bufio"

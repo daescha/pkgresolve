@@ -1,4 +1,4 @@
-package debresolve
+package deb
 
 import (
 	"cmp"
