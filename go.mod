@@ -2,7 +2,10 @@ module github.com/OWNER/pkgresolve
 
 go 1.26.0
 
-require pault.ag/go/debian v0.21.4
+require (
+	github.com/knqyf263/go-rpm-version v0.0.0-20260811110310-1815e1f1b790
+	pault.ag/go/debian v0.21.4
+)
 
 require (
 	github.com/ProtonMail/go-crypto v1.5.2 // indirect
