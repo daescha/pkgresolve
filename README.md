@@ -15,8 +15,13 @@ or lock files.
 ### Debian
 
 ```go
-f, _ := os.Open("Packages")
-pkgs, err := control.ParseBinaryIndex(bufio.NewReader(f))
+f, _ := os.Open("/usr/share/keyrings/debian-archive-keyring.pgp")
+keyring, err := openpgp.ReadKeyRing(f)
+if err != nil {
+	return err
+}
+pkgs, err := deb.Fetch(ctx, http.DefaultClient, keyring,
+	"https://snapshot.debian.org/archive/debian/20261101T000000Z", "trixie", []string{"main"}, []string{"amd64", "i386"})
 if err != nil {
 	return err
 }
@@ -30,6 +35,9 @@ for _, p := range got {
 }
 ```
 
+- `Fetch` verifies `InRelease` against the keyring and each `Packages` index (`.xz`, `.gz` or plain) against the
+  SHA256 that `InRelease` lists. It returns the stanzas of every component and architecture.
+- `NewIndex` also takes stanzas parsed by the caller with `control.ParseBinaryIndex`.
 - The result always includes the Essential packages of the native architecture, like a fresh `debootstrap`.
 - Seeds are `name` (native) or `name:arch`.
 - Multi-Arch follows the Debian Multiarch spec: `same`, `foreign` and `allowed`, plus the `:any`, `:native` and
@@ -39,8 +47,13 @@ for _, p := range got {
 ### RPM
 
 ```go
-f, _ := os.Open("primary.xml")
-pkgs, err := rpm.ParsePrimary(f, "x86_64", "https://example.org/repo/")
+f, _ := os.Open("RPM-GPG-KEY-fedora-43-primary")
+keyring, err := openpgp.ReadArmoredKeyRing(f)
+if err != nil {
+	return err
+}
+base := "https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Everything/x86_64/os/"
+pkgs, err := rpm.Fetch(ctx, http.DefaultClient, keyring, base, "x86_64") // a nil keyring skips repomd.xml.asc
 if err != nil {
 	return err
 }
@@ -50,8 +63,18 @@ ix := rpm.NewIndex(pkgs, rpm.Options{
 	Choice: func(dep, picked string, n int) { log.Printf("%s: picked %s of %d providers", dep, picked, n) },
 })
 got, err := ix.Resolve([]string{"curl"})
+if err != nil {
+	return err
+}
+for _, p := range got {
+	fmt.Println(p.Name, p.EVR(), p.Repo()+p.Href.Href)
+}
 ```
 
+- `Fetch` reads `repodata/repomd.xml`, checks its detached signature `repomd.xml.asc` when a keyring is given, and
+  reads the primary metadata (`.gz`, `.xz` or `.zst`) by the sha256 that `repomd.xml` lists. Fedora does not sign
+  `repomd.xml`; there the packages carry the signatures, so pass a nil keyring and check each rpm on download.
+- Merge the results of several repositories into one slice before `NewIndex`.
 - Requires may be rich dependencies (`and`, `or`, `if`, `unless`, `with`, `without`); conditionals are rechecked until
   the set is stable.
 - File requires resolve against the file lists in `primary.xml`.
@@ -79,13 +102,17 @@ glibc-langpack-en and git with openssh. To regenerate the data, run `go test -ta
   requirement cannot be met next to an earlier pick, `Resolve` fails with the unmet dependency in the error. Name
   the alternative you want in the seeds (or in `Prefer` for rpm) and resolve again.
 - **No maintainer scripts or triggers.** The resolvers choose packages. They neither unpack nor configure them.
+- **No package download.** `Fetch` reads metadata only. Each result carries the pool path and checksum to fetch and
+  verify a package with.
 - **Newest version only.** Each index keeps the highest version of each package (per architecture for deb). Pins,
   apt preferences, dnf module streams and excludes are not modelled; filter the metadata before indexing instead.
-- **Provider choice is a heuristic.** deb picks the provider with the highest `Priority`, then by name, which matched
-  apt on every golden set. rpm picks, in order: a `Prefer` entry, a provider that a picked package Recommends, the
-  package named like the requirement, then the shortest name. libsolv has further heuristics: on Fedora 43 and UBI 9
-  it picks `glibc-minimal-langpack` for `glibc-langpack` and, on UBI 9, `openssl-fips-provider` for
-  `fips-provider-so`. The golden tests set both in `Prefer`.
+- **Provider choice is a heuristic; `Prefer` settles it.** deb picks the provider with the highest `Priority`, then by
+  name, which matched apt on every golden set. rpm picks, in order: a `Prefer` entry, a provider that a picked
+  package Recommends, the package named like the requirement, then the shortest name. libsolv, which dnf uses, has
+  further rules that this resolver does not copy. Where they decide the outcome, list the provider you want in
+  `Prefer`, and use `Options.Choice` to find such guesses. For example, dnf picks `glibc-minimal-langpack` for
+  `glibc-langpack` on Fedora 43 and UBI 9, and `openssl-fips-provider` for `fips-provider-so` on UBI 9; the golden
+  tests set both in `Prefer`.
 - **No Supplements or Enhances (rpm).** dnf with weak dependencies on also installs packages that supplement the
   transaction, such as `gawk-all-langpacks` on UBI 9. `Resolve` does not.
 - **Suggests are ignored**, as by apt and dnf by default.
