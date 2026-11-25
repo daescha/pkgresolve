@@ -1,4 +1,4 @@
-module github.com/OWNER/pkgresolve
+module github.com/daescha/pkgresolve
 
 go 1.26.0
 
