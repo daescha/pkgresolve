@@ -1,0 +1,4 @@
+registry.fedoraproject.org/fedora:43
+[fedora]
+baseurl=https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Everything/x86_64/os/
+<revision>1761190640
