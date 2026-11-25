@@ -12,21 +12,23 @@ import (
 	"pault.ag/go/debian/version"
 )
 
-// Index holds the newest version of each package installable on one architecture.
+// Index holds the newest version of each package per architecture, keyed name:arch with Architecture: all as native.
 type Index struct {
+	native    string
+	archs     []string
 	pkgs      map[string]*control.BinaryIndex
 	providers map[string][]provider
 }
 
-func NewIndex(all []control.BinaryIndex, arch string) *Index {
-	ix := &Index{pkgs: map[string]*control.BinaryIndex{}, providers: map[string][]provider{}}
+func NewIndex(all []control.BinaryIndex, native string, foreign ...string) *Index {
+	ix := &Index{native: native, archs: append([]string{native}, foreign...), pkgs: map[string]*control.BinaryIndex{}, providers: map[string][]provider{}}
 	for i := range all {
 		p := &all[i]
-		if a := p.Architecture.String(); a != arch && a != "all" {
+		if a := p.Architecture.String(); a != "all" && !slices.Contains(ix.archs, a) {
 			continue
 		}
-		if old, ok := ix.pkgs[p.Package]; !ok || version.Compare(p.Version, old.Version) > 0 {
-			ix.pkgs[p.Package] = p
+		if old, ok := ix.pkgs[ix.Key(p)]; !ok || version.Compare(p.Version, old.Version) > 0 {
+			ix.pkgs[ix.Key(p)] = p
 		}
 	}
 	for _, p := range ix.pkgs {
@@ -38,39 +40,55 @@ func NewIndex(all []control.BinaryIndex, arch string) *Index {
 	}
 	for _, ps := range ix.providers {
 		slices.SortFunc(ps, func(a, b provider) int {
-			return cmp.Or(cmp.Compare(priority(a.pkg), priority(b.pkg)), strings.Compare(a.pkg.Package, b.pkg.Package))
+			return cmp.Or(cmp.Compare(priority(a.pkg), priority(b.pkg)), strings.Compare(a.pkg.Package, b.pkg.Package), ix.archRank(a.pkg)-ix.archRank(b.pkg))
 		})
 	}
 	return ix
 }
 
-// Resolve returns Essential, seeds and their closure by name, skipping clashing candidates; recommends adds Recommends.
+func (ix *Index) Key(p *control.BinaryIndex) string { return p.Package + ":" + ix.arch(p) }
+
+func (ix *Index) arch(p *control.BinaryIndex) string {
+	if a := p.Architecture.String(); a != "all" {
+		return a
+	}
+	return ix.native
+}
+
+func (ix *Index) archRank(p *control.BinaryIndex) int { return slices.Index(ix.archs, ix.arch(p)) }
+
+// Resolve returns Essential, seeds (name or name:arch) and their closure, skipping clashing candidates.
 func (ix *Index) Resolve(seeds []string, recommends bool) ([]*control.BinaryIndex, error) {
 	type item struct {
 		rel  dependency.Relation
+		from string
 		weak bool
 	}
 	var queue []item
-	for _, p := range ix.pkgs {
-		if p.Values["Essential"] == "yes" {
+	for k, p := range ix.pkgs {
+		if p.Values["Essential"] == "yes" && k == p.Package+":"+ix.native {
 			seeds = append(seeds, p.Package)
 		}
 	}
 	slices.Sort(seeds)
 	for _, s := range seeds {
-		queue = append(queue, item{rel: dependency.Relation{Possibilities: []dependency.Possibility{{Name: s}}}})
+		rel, err := dependency.Parse(s)
+		if err != nil || len(rel.Relations) != 1 {
+			return nil, fmt.Errorf("seed %q: want one package", s)
+		}
+		queue = append(queue, item{rel: rel.Relations[0], from: ix.native})
 	}
 	picked := map[string]*control.BinaryIndex{}
 	for len(queue) > 0 {
 		it := queue[0]
 		queue = queue[1:]
-		if slices.ContainsFunc(it.rel.Possibilities, func(p dependency.Possibility) bool { return ix.match(p, picked, nil) != nil }) {
+		if slices.ContainsFunc(it.rel.Possibilities, func(p dependency.Possibility) bool { return ix.match(p, it.from, picked, nil) != nil }) {
 			continue
 		}
 		clashed := false
 		var got *control.BinaryIndex
 		for _, p := range it.rel.Possibilities {
-			if got = ix.match(p, ix.pkgs, func(c *control.BinaryIndex) bool {
+			if got = ix.match(p, it.from, ix.pkgs, func(c *control.BinaryIndex) bool {
 				bad := ix.clashes(c, picked)
 				clashed = clashed || bad
 				return !bad
@@ -82,34 +100,34 @@ func (ix *Index) Resolve(seeds []string, recommends bool) ([]*control.BinaryInde
 		case got == nil && it.weak:
 			continue
 		case got == nil && clashed:
-			return nil, fmt.Errorf("unmet dependency %s: every candidate conflicts with a picked package", it.rel.String())
+			return nil, fmt.Errorf("unmet dependency %s of an %s package: every candidate conflicts with a picked package", it.rel.String(), it.from)
 		case got == nil:
-			return nil, fmt.Errorf("unmet dependency %s", it.rel.String())
+			return nil, fmt.Errorf("unmet dependency %s of an %s package", it.rel.String(), it.from)
 		}
-		picked[got.Package] = got
+		picked[ix.Key(got)] = got
+		from := ix.arch(got)
 		for _, r := range append(got.GetPreDepends().Relations, got.GetDepends().Relations...) {
-			queue = append(queue, item{rel: r})
+			queue = append(queue, item{rel: r, from: from})
 		}
 		if recommends {
 			for _, r := range got.GetRecommends().Relations {
-				queue = append(queue, item{r, true})
+				queue = append(queue, item{r, from, true})
 			}
 		}
 	}
-	out := make([]*control.BinaryIndex, 0, len(picked))
-	for _, p := range picked {
-		out = append(out, p)
-	}
-	slices.SortFunc(out, func(a, b *control.BinaryIndex) int { return strings.Compare(a.Package, b.Package) })
+	out := slices.Collect(maps.Values(picked))
+	slices.SortFunc(out, func(a, b *control.BinaryIndex) int {
+		return cmp.Or(strings.Compare(a.Package, b.Package), strings.Compare(ix.arch(a), ix.arch(b)))
+	})
 	return out, nil
 }
 
-// clashes reports whether c's Conflicts or Breaks match a picked package, or a picked package's match c.
+// clashes reports whether c and a picked package conflict, break each other, or share a name without Multi-Arch: same.
 func (ix *Index) clashes(c *control.BinaryIndex, picked map[string]*control.BinaryIndex) bool {
 	against := func(p *control.BinaryIndex, pool map[string]*control.BinaryIndex) bool {
 		for _, r := range append(p.GetConflicts().Relations, p.GetBreaks().Relations...) {
 			for _, v := range r.Possibilities {
-				if m := ix.match(v, pool, nil); m != nil && m != p {
+				if m := ix.match(v, "", pool, nil); m != nil && m.Package != p.Package {
 					return true
 				}
 			}
@@ -117,11 +135,32 @@ func (ix *Index) clashes(c *control.BinaryIndex, picked map[string]*control.Bina
 		return false
 	}
 	return against(c, picked) || slices.ContainsFunc(slices.Collect(maps.Values(picked)), func(q *control.BinaryIndex) bool {
-		return against(q, map[string]*control.BinaryIndex{c.Package: c})
+		if q.Package == c.Package {
+			return multiArch(c) != "same" || multiArch(q) != "same" || version.Compare(c.Version, q.Version) != 0
+		}
+		return against(q, map[string]*control.BinaryIndex{ix.Key(c): c})
 	})
 }
 
-// priority ranks a package by its Priority field as apt does when it picks among providers; unknown ranks last.
+func multiArch(p *control.BinaryIndex) string { return p.Values["Multi-Arch"] }
+
+// archOK applies Multi-Arch to a dependency of a from-arch package on c; an empty from (Conflicts, Breaks) matches all.
+func (ix *Index) archOK(c *control.BinaryIndex, p dependency.Possibility, from string) bool {
+	ca, ma, q := ix.arch(c), multiArch(c), ""
+	if p.Arch != nil {
+		q = p.Arch.String()
+	}
+	switch q {
+	case "":
+		return from == "" || ca == from || ma == "foreign"
+	case "any":
+		return from == "" || ca == from || ma == "foreign" || ma == "allowed"
+	case "native":
+		return ca == ix.native
+	}
+	return ca == q
+}
+
 func priority(p *control.BinaryIndex) int {
 	if i := slices.Index([]string{"required", "important", "standard", "optional", "extra"}, p.Values["Priority"]); i >= 0 {
 		return i
@@ -134,14 +173,16 @@ type provider struct {
 	ver *dependency.VersionRelation
 }
 
-// match returns the package in pool that satisfies p and passes ok (nil passes all), by name first, then by a provider.
-func (ix *Index) match(p dependency.Possibility, pool map[string]*control.BinaryIndex, ok func(*control.BinaryIndex) bool) *control.BinaryIndex {
-	pass := func(c *control.BinaryIndex) bool { return ok == nil || ok(c) }
-	if c, found := pool[p.Name]; found && satisfies(c.Version, p.Version) && pass(c) {
-		return c
+// match returns the package in pool that satisfies p for a from-arch dependent and passes ok, by name, then provider.
+func (ix *Index) match(p dependency.Possibility, from string, pool map[string]*control.BinaryIndex, ok func(*control.BinaryIndex) bool) *control.BinaryIndex {
+	pass := func(c *control.BinaryIndex) bool { return ix.archOK(c, p, from) && (ok == nil || ok(c)) }
+	for _, a := range ix.archs {
+		if c, found := pool[p.Name+":"+a]; found && satisfies(c.Version, p.Version) && pass(c) {
+			return c
+		}
 	}
 	for _, c := range ix.providers[p.Name] {
-		if pool[c.pkg.Package] != c.pkg || p.Version != nil && c.ver == nil || !pass(c.pkg) {
+		if pool[ix.Key(c.pkg)] != c.pkg || p.Version != nil && c.ver == nil || !pass(c.pkg) {
 			continue
 		}
 		if c.ver == nil {
