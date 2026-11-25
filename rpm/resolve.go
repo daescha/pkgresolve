@@ -312,7 +312,11 @@ func (ix *Index) install(d dep, picked map[string]*Meta) ([]*Meta, error) {
 			return nil, fmt.Errorf("unmet dependency %s", d)
 		}
 		p := cands[0]
-		if len(cands) > 1 && p.Name != d.name && !slices.Contains(ix.opt.Prefer, p.Name) && !ix.warned[d.name] {
+		guess := len(cands) > 1 && p.Name != d.name && !slices.Contains(ix.opt.Prefer, p.Name)
+		if i := slices.IndexFunc(cands, func(c *Meta) bool { return ix.recommended(c, picked) }); guess && i >= 0 {
+			p, guess = cands[i], false
+		}
+		if guess && !ix.warned[d.name] {
 			ix.warned[d.name] = true
 			if ix.opt.Choice != nil {
 				ix.opt.Choice(d.name, p.Name, len(cands))
@@ -394,6 +398,18 @@ func overlaps(prov, req Entry) bool {
 		return c >= 0
 	case "GT":
 		return c > 0
+	}
+	return false
+}
+
+// recommended reports whether a picked package recommends c; libsolv prefers such providers even without weak deps.
+func (ix *Index) recommended(c *Meta, picked map[string]*Meta) bool {
+	for _, q := range picked {
+		for _, e := range q.Recommends {
+			if slices.ContainsFunc(ix.providers[e.Name], func(pr provider) bool { return pr.pkg == c && overlaps(pr.ent, e) }) {
+				return true
+			}
+		}
 	}
 	return false
 }

@@ -200,3 +200,11 @@ func TestResolveReportsAGuessedProviderOnce(t *testing.T) {
 		t.Fatalf("seen %v, %v", seen, err)
 	}
 }
+
+func TestResolvePrefersAProviderAPickedPackageRecommends(t *testing.T) {
+	md := strings.Replace(choices, "</metadata>", rpmPkg("hint", `<rpm:recommends><rpm:entry name="lp-minimal"/></rpm:recommends>`)+"</metadata>", 1)
+	got, err := resolveXML(t, md, Options{}, "hint", "app")
+	if err != nil || !slices.Equal(got, []string{"app", "hint", "lp-minimal"}) {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
