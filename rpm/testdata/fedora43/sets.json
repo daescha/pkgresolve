@@ -4,6 +4,10 @@
     "seeds": [
       "curl"
     ],
+    "prefer": [
+      "glibc-minimal-langpack",
+      "openssl-fips-provider"
+    ],
     "dnf": [
       "alternatives-1.33-2.fc43",
       "audit-libs-4.1.1-2.fc43",
@@ -67,10 +71,6 @@
       "setup-2.15.0-26.fc43",
       "systemd-libs-258-1.fc43",
       "zlib-ng-compat-2.2.5-2.fc43"
-    ],
-    "prefer": [
-      "glibc-minimal-langpack",
-      "openssl-fips-provider"
     ]
   },
   {
@@ -79,6 +79,13 @@
       "curl"
     ],
     "weak": true,
+    "prefer": [
+      "glibc-minimal-langpack",
+      "openssl-fips-provider"
+    ],
+    "supplemented": [
+      "gawk-all-langpacks"
+    ],
     "dnf": [
       "alternatives-1.33-2.fc43",
       "audit-libs-4.1.1-2.fc43",
@@ -160,16 +167,16 @@
       "whois-nls-5.6.4-1.fc43",
       "xz-libs-1:5.8.1-2.fc43",
       "zlib-ng-compat-2.2.5-2.fc43"
-    ],
-    "prefer": [
-      "glibc-minimal-langpack",
-      "openssl-fips-provider"
     ]
   },
   {
     "name": "java-21",
     "seeds": [
       "java-21-openjdk-headless"
+    ],
+    "prefer": [
+      "glibc-minimal-langpack",
+      "openssl-fips-provider"
     ],
     "dnf": [
       "alsa-lib-1.2.14-4.fc43",
@@ -239,16 +246,16 @@
       "systemd-libs-258-1.fc43",
       "tzdata-java-2025b-3.fc43",
       "zlib-ng-compat-2.2.5-2.fc43"
-    ],
-    "prefer": [
-      "glibc-minimal-langpack",
-      "openssl-fips-provider"
     ]
   },
   {
     "name": "python3",
     "seeds": [
       "python3"
+    ],
+    "prefer": [
+      "glibc-minimal-langpack",
+      "openssl-fips-provider"
     ],
     "dnf": [
       "alternatives-1.33-2.fc43",
@@ -306,16 +313,16 @@
       "tzdata-2025b-3.fc43",
       "xz-libs-1:5.8.1-2.fc43",
       "zlib-ng-compat-2.2.5-2.fc43"
-    ],
-    "prefer": [
-      "glibc-minimal-langpack",
-      "openssl-fips-provider"
     ]
   },
   {
     "name": "systemd",
     "seeds": [
       "systemd"
+    ],
+    "prefer": [
+      "glibc-minimal-langpack",
+      "openssl-fips-provider"
     ],
     "dnf": [
       "alternatives-1.33-2.fc43",
@@ -376,16 +383,16 @@
       "systemd-sysusers-258-1.fc43",
       "util-linux-core-2.41.1-17.fc43",
       "zlib-ng-compat-2.2.5-2.fc43"
-    ],
-    "prefer": [
-      "glibc-minimal-langpack",
-      "openssl-fips-provider"
     ]
   },
   {
     "name": "glibc-langpack-en",
     "seeds": [
       "glibc-langpack-en"
+    ],
+    "prefer": [
+      "glibc-minimal-langpack",
+      "openssl-fips-provider"
     ],
     "dnf": [
       "bash-5.3.0-2.fc43",
@@ -402,10 +409,6 @@
       "ncurses-base-6.5-7.20250614.fc43",
       "ncurses-libs-6.5-7.20250614.fc43",
       "setup-2.15.0-26.fc43"
-    ],
-    "prefer": [
-      "glibc-minimal-langpack",
-      "openssl-fips-provider"
     ]
   },
   {
@@ -413,6 +416,10 @@
     "seeds": [
       "git",
       "openssh-clients"
+    ],
+    "prefer": [
+      "glibc-minimal-langpack",
+      "openssl-fips-provider"
     ],
     "dnf": [
       "alternatives-1.33-2.fc43",
@@ -560,10 +567,6 @@
       "util-linux-2.41.1-17.fc43",
       "util-linux-core-2.41.1-17.fc43",
       "zlib-ng-compat-2.2.5-2.fc43"
-    ],
-    "prefer": [
-      "glibc-minimal-langpack",
-      "openssl-fips-provider"
     ]
   }
 ]

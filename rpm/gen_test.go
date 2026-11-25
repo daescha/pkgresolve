@@ -20,21 +20,24 @@ import (
 	"github.com/klauspost/compress/zstd"
 )
 
-var distros = []struct{ name, image, repos, dnf string }{
+var distros = []struct {
+	name, image, repos, dnf string
+	live                    bool
+}{
 	{"fedora43", "registry.fedoraproject.org/fedora:43",
 		"[fedora]\nbaseurl=https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Everything/x86_64/os/\n",
-		"dnf --use-host-config --setopt=system_cachedir=/out/cache --setopt=cachedir=/out/cache --setopt=zchunk=False"},
+		"dnf --use-host-config --setopt=system_cachedir=/out/cache --setopt=cachedir=/out/cache --setopt=zchunk=False", false},
 	{"ubi9", "registry.access.redhat.com/ubi9",
 		"[baseos]\nbaseurl=https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/x86_64/baseos/os/\n" +
 			"[appstream]\nbaseurl=https://cdn-ubi.redhat.com/content/public/ubi/dist/ubi9/9/x86_64/appstream/os/\n",
-		"dnf --releasever=9 --setopt=cachedir=/out/cache --setopt=keepcache=1"},
+		"dnf --releasever=9 --setopt=cachedir=/out/cache --setopt=keepcache=1", true},
 }
 
 var prefer = []string{"glibc-minimal-langpack", "openssl-fips-provider"}
 
 var seedSets = []golden{
 	{Name: "curl", Seeds: []string{"curl"}},
-	{Name: "curl-weak", Seeds: []string{"curl"}, Weak: true, Supplemented: []string{"gawk-all-langpacks-5.1.0-7.el9"}},
+	{Name: "curl-weak", Seeds: []string{"curl"}, Weak: true, Supplemented: []string{"gawk-all-langpacks"}},
 	{Name: "java-21", Seeds: []string{"java-21-openjdk-headless"}},
 	{Name: "python3", Seeds: []string{"python3"}},
 	{Name: "systemd", Seeds: []string{"systemd"}},
@@ -79,7 +82,11 @@ func TestGenerate(t *testing.T) {
 			g.Prefer = prefer
 			txt, _ := os.ReadFile(filepath.Join(out, g.Name+".txt"))
 			for _, m := range row.FindAllStringSubmatch(string(txt), -1) {
-				g.Dnf = append(g.Dnf, m[1]+"-"+strings.TrimPrefix(m[3], "0:"))
+				if d.live {
+					g.Dnf = append(g.Dnf, m[1])
+				} else {
+					g.Dnf = append(g.Dnf, m[1]+"-"+strings.TrimPrefix(m[3], "0:"))
+				}
 				roots = append(roots, m[1])
 			}
 			if len(g.Dnf) == 0 {
@@ -89,6 +96,17 @@ func TestGenerate(t *testing.T) {
 			slices.Sort(g.Dnf)
 			sets = append(sets, g)
 			roots = append(roots, g.Seeds...)
+		}
+		js, _ := json.MarshalIndent(sets, "", "  ")
+		dir := filepath.Join("testdata", d.name)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if d.live {
+			if err := os.WriteFile(filepath.Join(dir, "names.json"), append(js, '\n'), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
 		}
 		kept := trim(all, roots)
 		var x bytes.Buffer
@@ -106,11 +124,6 @@ func TestGenerate(t *testing.T) {
 		w.Write(x.Bytes())
 		w.Close()
 		rev, _ := os.ReadFile(filepath.Join(out, "revisions"))
-		js, _ := json.MarshalIndent(sets, "", "  ")
-		dir := filepath.Join("testdata", d.name)
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			t.Fatal(err)
-		}
 		for name, b := range map[string][]byte{"primary.xml.gz": z.Bytes(), "sets.json": append(js, '\n'), "SOURCES": []byte(d.image + "\n" + d.repos + string(rev))} {
 			if err := os.WriteFile(filepath.Join(dir, name), b, 0o644); err != nil {
 				t.Fatal(err)
