@@ -72,8 +72,9 @@ for _, p := range got {
 ```
 
 - `Fetch` reads `repodata/repomd.xml`, checks its detached signature `repomd.xml.asc` when a keyring is given, and
-  reads the primary metadata (`.gz`, `.xz` or `.zst`) by the sha256 that `repomd.xml` lists. Fedora does not sign
-  `repomd.xml`; there the packages carry the signatures, so pass a nil keyring and check each rpm on download.
+  reads the primary metadata (`.gz`, `.xz` or `.zst`) by the sha256 that `repomd.xml` lists. Fedora and UBI do not
+  publish `repomd.xml.asc`; there the packages carry the signatures, so pass a nil keyring and check each rpm on
+  download.
 - Merge the results of several repositories into one slice before `NewIndex`.
 - Requires may be rich dependencies (`and`, `or`, `if`, `unless`, `with`, `without`); conditionals are rechecked until
   the set is stable.
@@ -90,11 +91,15 @@ what apt or dnf picked for the same metadata.
 | Debian trixie | snapshot.debian.org 20261101T000000Z, main | 7 | identical to apt |
 | Ubuntu noble | snapshot.ubuntu.com 20261101T000000Z, main and universe, noble and noble-updates | 7 | identical to apt |
 | Fedora 43 | releases/43/Everything | 7 | identical to dnf with `Prefer` |
-| UBI 9 | baseos and appstream, revisions in `SOURCES` | 7 | identical to dnf with `Prefer`, except Supplements |
 
 The seed sets cover curl (with and without Recommends), openjdk/java 21, python3, build-essential, systemd,
 glibc-langpack-en and git with openssh. To regenerate the data, run `go test -tags gen -run TestGenerate ./deb`
 (or `./rpm`); it needs `podman` and network access. The generator keeps only the metadata reachable from the seeds.
+
+UBI 9 metadata is not redistributed. `PKGRESOLVE_NETWORK=1 go test -run TestLiveUBI9 ./rpm` fetches the live UBI 9
+baseos and appstream repos with `rpm.Fetch` and compares package names, without versions, against the names dnf
+picked (`rpm/testdata/ubi9/names.json`, with `Prefer` and minus Supplements). The repos move, so a dnf choice that
+changes upstream can break this test; regenerate the names with the generator.
 
 ## Limits
 
