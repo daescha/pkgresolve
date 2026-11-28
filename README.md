@@ -53,6 +53,7 @@ if err != nil {
 	return err
 }
 base := "https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Everything/x86_64/os/"
+// Fedora metalinks list repomd.xml sha256 sums; passing them after arch pins the snapshot: Fetch(..., "x86_64", sums...)
 pkgs, err := rpm.Fetch(ctx, http.DefaultClient, keyring, base, "x86_64") // a nil keyring skips repomd.xml.asc
 if err != nil {
 	return err

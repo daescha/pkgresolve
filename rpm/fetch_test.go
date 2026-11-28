@@ -5,7 +5,9 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -77,5 +79,22 @@ func TestFetchRejects(t *testing.T) {
 		if _, err := Fetch(context.Background(), tc.srv.Client(), openpgp.EntityList{key}, tc.srv.URL+"/repo", "x86_64"); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
 		}
+	}
+}
+
+func TestFetchChecksRepomdAgainstSums(t *testing.T) {
+	srv := repo(t, testKey(t), false)
+	resp, err := srv.Client().Get(srv.URL + "/repo/repodata/repomd.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	sum := sha256.Sum256(raw)
+	if _, err := Fetch(context.Background(), srv.Client(), nil, srv.URL+"/repo", "x86_64", "00", hex.EncodeToString(sum[:])); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Fetch(context.Background(), srv.Client(), nil, srv.URL+"/repo", "x86_64", "00"); err == nil || !strings.Contains(err.Error(), "not in sums") {
+		t.Fatalf("err = %v, want not in sums", err)
 	}
 }

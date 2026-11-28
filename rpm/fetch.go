@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/ProtonMail/go-crypto/openpgp"
@@ -30,12 +31,15 @@ type repomd struct {
 	} `xml:"data"`
 }
 
-// Fetch reads base/repodata/repomd.xml, verified by repomd.xml.asc when keyring is set, then primary by its sha256.
-func Fetch(ctx context.Context, c *http.Client, keyring openpgp.EntityList, base, arch string) ([]*Meta, error) {
+// Fetch reads repomd.xml, checked by repomd.xml.asc when keyring is set and by sha256 when sums are given, then primary.
+func Fetch(ctx context.Context, c *http.Client, keyring openpgp.EntityList, base, arch string, sums ...string) ([]*Meta, error) {
 	base = strings.TrimSuffix(base, "/") + "/"
 	raw, err := httpget.Get(ctx, c, base+"repodata/repomd.xml")
 	if err != nil {
 		return nil, err
+	}
+	if s := sha256.Sum256(raw); sums != nil && !slices.Contains(sums, hex.EncodeToString(s[:])) {
+		return nil, fmt.Errorf("repomd.xml: sha256 not in sums")
 	}
 	if keyring != nil {
 		asc, err := httpget.Get(ctx, c, base+"repodata/repomd.xml.asc")
