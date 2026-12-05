@@ -1,3 +1,4 @@
+// Package deb resolves Debian package sets and their dependency closures from Packages indexes.
 package deb
 
 import (
@@ -20,6 +21,7 @@ type Index struct {
 	providers map[string][]provider
 }
 
+// NewIndex indexes packages built for native, the foreign architectures or all, keeping the newest of each.
 func NewIndex(all []control.BinaryIndex, native string, foreign ...string) *Index {
 	ix := &Index{native: native, archs: append([]string{native}, foreign...), pkgs: map[string]*control.BinaryIndex{}, providers: map[string][]provider{}}
 	for i := range all {
@@ -46,6 +48,7 @@ func NewIndex(all []control.BinaryIndex, native string, foreign ...string) *Inde
 	return ix
 }
 
+// Key returns the name:arch index key of p.
 func (ix *Index) Key(p *control.BinaryIndex) string { return p.Package + ":" + ix.arch(p) }
 
 func (ix *Index) arch(p *control.BinaryIndex) string {

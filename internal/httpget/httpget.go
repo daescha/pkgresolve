@@ -1,3 +1,4 @@
+// Package httpget downloads whole HTTP response bodies.
 package httpget
 
 import (
@@ -7,6 +8,7 @@ import (
 	"net/http"
 )
 
+// Get returns the body of a GET request to url and fails on any status other than 200 OK.
 func Get(ctx context.Context, c *http.Client, url string) ([]byte, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {

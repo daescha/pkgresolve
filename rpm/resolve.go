@@ -1,3 +1,4 @@
+// Package rpm resolves RPM package sets and their dependency closures from repodata.
 package rpm
 
 import (
@@ -13,6 +14,7 @@ import (
 	version "github.com/knqyf263/go-rpm-version"
 )
 
+// Entry is a package name or capability with its comparison flags and epoch, version and release.
 type Entry struct {
 	Name  string `xml:"name,attr"`
 	Flags string `xml:"flags,attr"`
@@ -21,14 +23,18 @@ type Entry struct {
 	Rel   string `xml:"rel,attr"`
 }
 
+// Meta is one package from primary.xml with its version, location, size and dependency entries.
 type Meta struct {
 	Name    string `xml:"name"`
 	Arch    string `xml:"arch"`
 	Version Entry  `xml:"version"`
-	Sum     string `xml:"checksum"`
-	Href    struct {
+	// Sum is the package checksum in hex, of the type primary.xml names.
+	Sum string `xml:"checksum"`
+	// Href holds the package path relative to the repo base URL.
+	Href struct {
 		Href string `xml:"href,attr"`
 	} `xml:"location"`
+	// Size holds the package file size in bytes.
 	Size struct {
 		Package int `xml:"package,attr"`
 	} `xml:"size"`
@@ -41,6 +47,7 @@ type Meta struct {
 	repo       string
 }
 
+// EVR returns the package version as epoch:version-release, with epoch 0 when unset.
 func (m *Meta) EVR() string { return m.Version.evr() }
 
 func (e Entry) evr() string {
@@ -75,6 +82,7 @@ func ParsePrimary(r io.Reader, arch, repo string) ([]*Meta, error) {
 	}
 }
 
+// Index holds the newest version of each package by name and the providers of each capability and file.
 type Index struct {
 	pkgs      map[string]*Meta
 	providers map[string][]provider
@@ -82,6 +90,7 @@ type Index struct {
 	warned    map[string]bool
 }
 
+// Repo returns the repo tag given to ParsePrimary.
 func (m *Meta) Repo() string { return m.repo }
 
 type provider struct {
@@ -109,6 +118,7 @@ func self(p *Meta) Entry {
 	return e
 }
 
+// NewIndex indexes the newest version of each package in all and orders providers by opt.Prefer.
 func NewIndex(all []*Meta, opt Options) *Index {
 	ix := &Index{pkgs: map[string]*Meta{}, providers: map[string][]provider{}, opt: opt, warned: map[string]bool{}}
 	for _, p := range all {
